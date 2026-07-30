@@ -58,11 +58,19 @@ h1{font-size:1.25rem;margin-bottom:4px}
 .topicbar div{height:100%;background:var(--red)}
 .cardtitle{font-weight:600;margin-bottom:10px;font-size:.95rem}
 .randbtn{background:linear-gradient(100deg,#0d7d5f,#1f5fae)}
+.motobtn{background:linear-gradient(100deg,#c2410c,#7c2d92);margin-top:10px}
+.motophoto{width:100%;max-width:340px;border-radius:12px;display:block;margin:0 auto;background:#fff}
+.specrow{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0}
+.specchip{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:8px 14px;text-align:center;min-width:64px}
+.specchip b{display:block;font-size:1.1rem}
+.specchip span{font-size:.72rem;color:var(--muted)}
+.tierlock{opacity:.55}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
 <script src="images.js"></script>
+<script src="motos.js"></script>
 <script src="data1.js"></script>
 <script src="data2.js"></script>
 <script src="data3.js"></script>
@@ -125,6 +133,9 @@ function splitExpl(e){
   return {short:cut+'…', long:e};
 }
 
+function mainPassedCount(){ let c=0; for(let t=0;t<MAIN_TICKETS;t++){ const r=getRes(t); if(r&&r.passedEver) c++; } return c; }
+function unlockedTier(){ return Math.min(5, Math.floor(mainPassedCount()/4)+1); }
+
 function weakTopics(){
   const counts = new Array(20).fill(0);
   state.mistakes.forEach(id=>{ if(id<400) counts[Math.floor(id/20)]++; });
@@ -139,10 +150,10 @@ function stopTimer(){ if(timerInt){clearInterval(timerInt); timerInt=null;} }
 
 function menu(){
   stopTimer(); quiz=null;
-  let passed=0, tbtns='';
+  const passed = mainPassedCount();
+  let tbtns='';
   for(let t=0;t<MAIN_TICKETS;t++){
     const r = getRes(t);
-    if(r&&r.passedEver) passed++;
     const cls = r ? (r.passedEver?'pass':'fail') : '';
     const attemptsTag = r&&r.attempts>1?` · ${r.attempts}x`:'';
     const sub = r ? (r.passedEver?'&#10003; '+r.bestErrors+' пом.'+attemptsTag:'&#10007; '+r.lastErrors+' пом.'+attemptsTag) : '&mdash;';
@@ -161,6 +172,7 @@ function menu(){
     <div class="progress"><div style="width:${passed/MAIN_TICKETS*100}%"></div></div>
     <div class="grid">${tbtns}</div>
   </div>
+  ${passed>=1?`<button class="btn full motobtn" onclick="showMoto()">&#127949; Мотоцикл, який тобі пасує &middot; рівень «${TIER_NAMES[unlockedTier()]}»</button>`:''}
   <button class="btn full hardbtn" onclick="startTicket(HARD)">&#128293; Білет 21 — найскладніший<div class="hardnote">тренувальний, у залік 20 обов'язкових НЕ входить${hrSt}</div></button>
   <button class="btn full randbtn" onclick="startRandom()">&#127922; Випадковий іспит &middot; 20 питань з усіх 420 упереміш${rs?` <span style="opacity:.85">(найкраще: ${rs.bestErrors} пом.)</span>`:''}</button>
   ${w.length?`<div class="card"><div class="cardtitle">Найслабші теми (за помилками)</div>${w.map(x=>`<div class="topicrow"><span>${x.name}</span><div class="topicbar"><div style="width:${x.pct}%"></div></div><span style="color:var(--muted)">${x.c}</span></div>`).join('')}</div>`:''}
@@ -340,6 +352,37 @@ function finish(timeout){
     <button class="btn sec full" onclick="menu()">У меню</button>
   </div>`;
 }
+
+function showMoto(){
+  stopTimer(); quiz=null;
+  const passed = mainPassedCount();
+  const tier = unlockedTier();
+  if(!state.motoPick || state.motoPick.tier!==tier) state.motoPick = {tier, idx:0};
+  const list = MOTOS.filter(x=>x.tier===tier);
+  const m = list[state.motoPick.idx % list.length];
+  const photo = m.photo ? `<img class="motophoto" src="${m.photo}" alt="${m.name}">` : `<div class="picbox">${IMG('moto:'+TIER_COLORS[tier])}</div>`;
+  app.innerHTML = `
+  <div class="topbar"><span><b>&#127949; Мотоцикл, який тобі пасує</b></span></div>
+  <div class="card" style="text-align:center">
+    <div class="pic">${photo}</div>
+    <div style="font-size:1.25rem;font-weight:700;margin-top:6px">${m.name}</div>
+    <div style="color:var(--muted);margin-bottom:6px">${m.brand} &middot; рівень «${TIER_NAMES[tier]}»</div>
+    <div class="specrow">
+      <div class="specchip"><b>${m.cc}</b><span>см&sup3;</span></div>
+      <div class="specchip"><b>${m.hp}</b><span>к.с.</span></div>
+      <div class="specchip"><b>${m.weight}</b><span>кг</span></div>
+      <div class="specchip"><b>${m.top}</b><span>км/год</span></div>
+    </div>
+    <div class="stat" style="text-align:left">${m.note}</div>
+    ${list.length>1?`<button class="btn sec full" onclick="rerollMoto()">&#128257; Інший варіант цього рівня</button>`:''}
+  </div>
+  <div class="card">
+    <div class="cardtitle">Рівні мотоциклів &middot; складено білетів: ${passed}/${MAIN_TICKETS}</div>
+    ${[1,2,3,4,5].map(t=>`<div class="topicrow ${t>tier?'tierlock':''}"><span>${t<=tier?'&#128275;':'&#128274;'} ${TIER_NAMES[t]}</span><span style="color:var(--muted)">${t<=tier? (t===tier?'поточний':'відкрито') : 'ще '+((t-1)*4-passed)+' білет(ів)'}</span></div>`).join('')}
+  </div>
+  <button class="btn sec full" onclick="menu()">У меню</button>`;
+}
+function rerollMoto(){ state.motoPick.idx++; save(); showMoto(); }
 
 function resetAll(){
   if(confirm('Точно скинути весь прогрес і список помилок?')){

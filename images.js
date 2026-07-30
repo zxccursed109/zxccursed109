@@ -235,6 +235,10 @@ function one(spec){
   if(spec.startsWith('mark:')){const t=MARK(spec.slice(5));return wrap(t[0],t[1],t[2]);}
   if(spec.startsWith('scene:')){try{const t=scene(JSON.parse(spec.slice(6)));return wrap(t[0],t[1],t[2]);}catch(e){return'';}}
   if(spec.startsWith('xing:')){try{const t=xing(JSON.parse(spec.slice(5)));return wrap(t[0],t[1],t[2]);}catch(e){return'';}}
+  if(spec.startsWith('moto:')){
+    const col=spec.slice(5)||INK;
+    return wrap('0 0 220 130', `<rect x="6" y="100" width="208" height="6" rx="3" fill="#e4e7ec"/>${motoSide(110,74,3.6,col)}`, 260);
+  }
   return'';
 }
 return function(spec){
