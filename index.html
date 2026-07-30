@@ -44,12 +44,15 @@ h1{font-size:1.25rem;margin-bottom:4px}
 .progress{height:6px;background:var(--card2);border-radius:3px;margin-bottom:14px;overflow:hidden}
 .progress div{height:100%;background:var(--accent);transition:width .2s}
 .hint{color:var(--muted);font-size:.78rem;margin-top:14px;text-align:center}
+.pic{display:flex;justify-content:center;margin-bottom:14px}
+.picbox{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 14px;display:inline-block}
 .reset{color:var(--muted);font-size:.8rem;background:none;border:none;cursor:pointer;text-decoration:underline;margin-top:8px}
 .badge{display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:.8rem;color:var(--muted);margin:0 4px 8px 0}
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
+<script src="images.js"></script>
 <script src="data1.js"></script>
 <script src="data2.js"></script>
 <script src="data3.js"></script>
@@ -139,6 +142,7 @@ function renderQ(){
   </div>
   <div class="progress"><div style="width:${quiz.i/quiz.qs.length*100}%"></div></div>
   <div class="card">
+    ${q.img?`<div class="pic"><div class="picbox">${IMG(q.img)}</div></div>`:''}
     <div class="q">${q.q}</div>
     ${order.map((ai,pos)=>`<button class="ans" id="a${pos}" onclick="answer(${pos})"><b>${pos+1}.</b> ${q.a[ai]}</button>`).join('')}
     <div id="fb"></div>
