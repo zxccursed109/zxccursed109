@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ПДР Україна — Категорія А — Тренажер</title>
+<style>
+:root{
+  --bg:#0f1420; --card:#1a2233; --card2:#212c42; --text:#e8ecf4; --muted:#8b96ab;
+  --accent:#3d7bfd; --green:#2ecc71; --red:#e74c3c; --yellow:#f1c40f; --border:#2b3650;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:1.25rem;margin-bottom:4px}
+.sub{color:var(--muted);font-size:.85rem;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+.btn{display:inline-block;background:var(--accent);color:#fff;border:none;border-radius:10px;padding:12px 18px;font-size:1rem;cursor:pointer;text-align:center}
+.btn:active{opacity:.8}
+.btn.sec{background:var(--card2);border:1px solid var(--border)}
+.btn.warn{background:var(--yellow);color:#222}
+.btn.full{display:block;width:100%;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:480px){.grid{grid-template-columns:repeat(4,1fr)}}
+.tbtn{position:relative;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:14px 4px;color:var(--text);font-size:1rem;cursor:pointer;text-align:center}
+.tbtn.pass{border-color:var(--green);color:var(--green)}
+.tbtn.fail{border-color:var(--red);color:var(--red)}
+.tbtn small{display:block;font-size:.65rem;color:var(--muted);margin-top:2px}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:.9rem}
+.timer{font-variant-numeric:tabular-nums;font-weight:600}
+.timer.low{color:var(--red)}
+.errs{color:var(--muted)}
+.q{font-size:1.05rem;line-height:1.45;margin-bottom:14px}
+.ans{display:block;width:100%;text-align:left;background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px;color:var(--text);font-size:.98rem;line-height:1.35;cursor:pointer}
+.ans.correct{border-color:var(--green);background:rgba(46,204,113,.12)}
+.ans.wrong{border-color:var(--red);background:rgba(231,76,60,.12)}
+.ans:disabled{cursor:default;opacity:1}
+.expl{border-left:3px solid var(--yellow);padding:8px 12px;margin:10px 0;color:var(--muted);font-size:.9rem;line-height:1.4;background:rgba(241,196,15,.06);border-radius:0 8px 8px 0}
+.result-big{font-size:1.6rem;font-weight:700;margin-bottom:6px}
+.result-big.ok{color:var(--green)}
+.result-big.no{color:var(--red)}
+.stat{color:var(--muted);margin-bottom:16px;line-height:1.5}
+.mist-btn{background:var(--red)}
+.progress{height:6px;background:var(--card2);border-radius:3px;margin-bottom:14px;overflow:hidden}
+.progress div{height:100%;background:var(--accent);transition:width .2s}
+.hint{color:var(--muted);font-size:.78rem;margin-top:14px;text-align:center}
+.reset{color:var(--muted);font-size:.8rem;background:none;border:none;cursor:pointer;text-decoration:underline;margin-top:8px}
+.badge{display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:.8rem;color:var(--muted);margin:0 4px 8px 0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="data1.js"></script>
+<script src="data2.js"></script>
+<script src="data3.js"></script>
+<script src="data4.js"></script>
+<script>
+const ALL = [...PART1, ...PART2, ...PART3, ...PART4]; // 400 питань
+ALL.forEach((q,i)=>q.id=i);
+const TICKETS = 20, PER = 20, MAX_ERR = 2, TIME = 20*60; // як на іспиті: 20 питань, 20 хв, до 2 помилок
+const LS = 'pdd_a_ua_v1';
+
+function load(){ try{return JSON.parse(localStorage.getItem(LS))||{results:{},mistakes:[]}}catch(e){return {results:{},mistakes:[]}} }
+function save(){ localStorage.setItem(LS, JSON.stringify(state)); }
+let state = load();
+
+// білет t: по одному питанню з кожного з 20 тематичних блоків
+function ticketQs(t){ const r=[]; for(let b=0;b<PER;b++) r.push(ALL[b*20+t]); return r; }
+function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]} return a; }
+
+const app = document.getElementById('app');
+let quiz = null, timerInt = null;
+
+function stopTimer(){ if(timerInt){clearInterval(timerInt); timerInt=null;} }
+
+function menu(){
+  stopTimer(); quiz=null;
+  const passed = Object.values(state.results).filter(r=>r.passed).length;
+  let tbtns='';
+  for(let t=0;t<TICKETS;t++){
+    const r = state.results[t];
+    const cls = r ? (r.passed?'pass':'fail') : '';
+    const sub = r ? (r.passed?'&#10003; '+r.errors+' пом.':'&#10007; '+r.errors+' пом.') : '&mdash;';
+    tbtns += `<button class="tbtn ${cls}" onclick="startTicket(${t})">${t+1}<small>${sub}</small></button>`;
+  }
+  const m = state.mistakes.length;
+  app.innerHTML = `
+  <h1>ПДР Україна 2026 &middot; Категорія А</h1>
+  <div class="sub">Тренажер теорії: 20 білетів &times; 20 питань. Іспит складено, якщо не більше ${MAX_ERR} помилок. Час — 20 хв, як на реальному іспиті.</div>
+  <div class="card">
+    <div style="margin-bottom:10px">Складено білетів: <b style="color:${passed===TICKETS?'var(--green)':'var(--text)'}">${passed} / ${TICKETS}</b></div>
+    <div class="progress"><div style="width:${passed/TICKETS*100}%"></div></div>
+    <div class="grid">${tbtns}</div>
+  </div>
+  ${m?`<button class="btn mist-btn full" onclick="startMistakes()">&#128257; Робота над помилками (${m})</button>`:'<div class="badge">Помилок для повторення немає &#128077;</div>'}
+  <button class="btn sec full" onclick="startTicket(nextTicket(-1))">&#9654; Продовжити (наступний нескладений білет)</button>
+  <div style="text-align:center"><button class="reset" onclick="resetAll()">Скинути весь прогрес</button></div>
+  <div class="hint">Клавіші: 1&ndash;3 — відповідь, Enter — далі. Прогрес зберігається в браузері.</div>`;
+}
+
+function nextTicket(cur){
+  for(let i=1;i<=TICKETS;i++){ const t=(cur+i)%TICKETS; if(!state.results[t]||!state.results[t].passed) return t; }
+  return (cur+1)%TICKETS;
+}
+
+function startTicket(t){
+  quiz = {mode:'ticket', ticket:t, qs:ticketQs(t), i:0, errors:0, wrongIds:[], answered:false, left:TIME};
+  startTimer(); renderQ();
+}
+function startMistakes(){
+  if(!state.mistakes.length){menu();return;}
+  const qs = shuffle(state.mistakes.map(id=>ALL[id]));
+  quiz = {mode:'mistakes', qs, i:0, errors:0, fixed:0, wrongIds:[], answered:false, left:null};
+  stopTimer(); renderQ();
+}
+function startTimer(){
+  stopTimer();
+  timerInt = setInterval(()=>{
+    if(!quiz||quiz.left===null) return;
+    quiz.left--;
+    const el=document.getElementById('tm');
+    if(el){ el.textContent=fmt(quiz.left); el.classList.toggle('low',quiz.left<120); }
+    if(quiz.left<=0){ finish(true); }
+  },1000);
+}
+function fmt(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+function renderQ(){
+  const q = quiz.qs[quiz.i];
+  // перемішуємо варіанти відповідей
+  const order = shuffle(q.a.map((_,idx)=>idx));
+  quiz.order = order;
+  const title = quiz.mode==='ticket' ? `Білет ${quiz.ticket+1}` : 'Робота над помилками';
+  app.innerHTML = `
+  <div class="topbar">
+    <span><b>${title}</b> &middot; ${quiz.i+1}/${quiz.qs.length}</span>
+    <span class="errs">Помилки: <b style="color:${quiz.errors>MAX_ERR?'var(--red)':'var(--text)'}">${quiz.errors}</b>${quiz.mode==='ticket'?' / '+MAX_ERR:''}</span>
+    ${quiz.left!==null?`<span class="timer" id="tm">${fmt(quiz.left)}</span>`:''}
+  </div>
+  <div class="progress"><div style="width:${quiz.i/quiz.qs.length*100}%"></div></div>
+  <div class="card">
+    <div class="q">${q.q}</div>
+    ${order.map((ai,pos)=>`<button class="ans" id="a${pos}" onclick="answer(${pos})"><b>${pos+1}.</b> ${q.a[ai]}</button>`).join('')}
+    <div id="fb"></div>
+  </div>
+  <div style="text-align:center"><button class="reset" onclick="confirmExit()">Вийти в меню</button></div>`;
+  quiz.answered=false;
+}
+
+function answer(pos){
+  if(quiz.answered) return;
+  quiz.answered=true;
+  const q = quiz.qs[quiz.i];
+  const chosen = quiz.order[pos];
+  const ok = chosen===q.c;
+  quiz.order.forEach((ai,p)=>{
+    const el=document.getElementById('a'+p);
+    el.disabled=true;
+    if(ai===q.c) el.classList.add('correct');
+    else if(p===pos) el.classList.add('wrong');
+  });
+  const fb=document.getElementById('fb');
+  if(ok){
+    if(quiz.mode==='mistakes'){
+      state.mistakes = state.mistakes.filter(id=>id!==q.id);
+      quiz.fixed++; save();
+    }
+  } else {
+    quiz.errors++;
+    quiz.wrongIds.push(q.id);
+    if(!state.mistakes.includes(q.id)){ state.mistakes.push(q.id); save(); }
+  }
+  fb.innerHTML = `${q.e?`<div class="expl">${ok?'&#9989; Правильно.':'&#10060; Неправильно.'} ${q.e}</div>`:''}
+    <button class="btn full" id="nx" onclick="next()">${quiz.i+1<quiz.qs.length?'Далі &rarr;':'Результат'}</button>`;
+  document.getElementById('nx').focus();
+}
+
+function next(){
+  if(quiz.i+1<quiz.qs.length){ quiz.i++; renderQ(); }
+  else finish(false);
+}
+
+function confirmExit(){ if(confirm('Вийти? Прогрес цього білета не збережеться.')) menu(); }
+
+function finish(timeout){
+  stopTimer();
+  if(quiz.mode==='mistakes'){
+    const left = state.mistakes.length;
+    app.innerHTML = `
+    <div class="card" style="text-align:center">
+      <div class="result-big ${left?'no':'ok'}">${left?'Є що повторити':'Усі помилки виправлено! &#127881;'}</div>
+      <div class="stat">Виправлено зараз: <b>${quiz.fixed}</b><br>Залишилося помилок: <b>${left}</b></div>
+      ${left?`<button class="btn mist-btn full" onclick="startMistakes()">&#128257; Повторити ще раз (${left})</button>`:''}
+      <button class="btn sec full" onclick="startTicket(nextTicket(-1))">&#9654; Наступний білет</button>
+      <button class="btn sec full" onclick="menu()">У меню</button>
+    </div>`;
+    return;
+  }
+  const t = quiz.ticket;
+  const passed = !timeout && quiz.errors<=MAX_ERR;
+  const answeredAll = quiz.i+1>=quiz.qs.length && quiz.answered;
+  state.results[t] = {errors:quiz.errors, passed, date:Date.now()};
+  save();
+  const m = state.mistakes.length;
+  app.innerHTML = `
+  <div class="card" style="text-align:center">
+    <div class="result-big ${passed?'ok':'no'}">${passed?'СКЛАДЕНО &#9989;':'НЕ СКЛАДЕНО &#10060;'}</div>
+    <div class="stat">
+      Білет ${t+1} &middot; Помилок: <b>${quiz.errors}</b> з ${quiz.qs.length}${timeout?'<br><b style="color:var(--red)">Час вичерпано!</b>':''}
+      ${passed?'<br>На реальному іспиті це — прохідний результат.':'<br>Допускається не більше '+MAX_ERR+' помилок. Розберіть помилки — і далі!'}
+    </div>
+    ${!passed&&m?`<button class="btn mist-btn full" onclick="startMistakes()">&#128257; Робота над помилками (${m})</button>`:''}
+    ${passed&&m?`<button class="btn warn full" onclick="startMistakes()">&#128257; Робота над помилками (${m})</button>`:''}
+    <button class="btn full" onclick="startTicket(nextTicket(${t}))">&#9654; Наступний білет</button>
+    ${!passed?`<button class="btn sec full" onclick="startTicket(${t})">&#8635; Пройти білет ${t+1} ще раз</button>`:''}
+    <button class="btn sec full" onclick="menu()">У меню</button>
+  </div>`;
+}
+
+function resetAll(){
+  if(confirm('Точно скинути весь прогрес і список помилок?')){
+    state={results:{},mistakes:[]}; save(); menu();
+  }
+}
+
+document.addEventListener('keydown',e=>{
+  if(!quiz) return;
+  if(e.key>='1'&&e.key<='5'&&!quiz.answered){
+    const pos=+e.key-1;
+    if(document.getElementById('a'+pos)) answer(pos);
+  } else if(e.key==='Enter'&&quiz.answered){
+    const nx=document.getElementById('nx'); if(nx) next();
+  }
+});
+
+if(ALL.length!==400) console.warn('Очікувалося 400 питань, знайдено '+ALL.length);
+menu();
+</script>
+</body>
+</html>
