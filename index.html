@@ -46,9 +46,18 @@ h1{font-size:1.25rem;margin-bottom:4px}
 .hint{color:var(--muted);font-size:.78rem;margin-top:14px;text-align:center}
 .pic{display:flex;justify-content:center;margin-bottom:14px}
 .hardbtn{background:linear-gradient(100deg,#b3261e,#7b1fa2)}
+.hardnote{font-size:.72rem;opacity:.85;margin-top:2px;font-weight:400}
 .picbox{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 14px;display:inline-block}
 .reset{color:var(--muted);font-size:.8rem;background:none;border:none;cursor:pointer;text-decoration:underline;margin-top:8px}
 .badge{display:inline-block;background:var(--card2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:.8rem;color:var(--muted);margin:0 4px 8px 0}
+.ans.selected{border-color:var(--accent);background:rgba(61,123,253,.14)}
+.linkbtn{background:none;border:none;color:var(--accent);text-decoration:underline;cursor:pointer;font-size:.88rem;padding:0;margin-left:4px}
+.topicrow{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:.88rem}
+.topicrow:last-child{border-bottom:none}
+.topicbar{flex:1;height:5px;background:var(--card2);border-radius:3px;margin:0 10px;overflow:hidden}
+.topicbar div{height:100%;background:var(--red)}
+.cardtitle{font-weight:600;margin-bottom:10px;font-size:.95rem}
+.randbtn{background:linear-gradient(100deg,#0d7d5f,#1f5fae)}
 </style>
 </head>
 <body>
@@ -62,17 +71,66 @@ h1{font-size:1.25rem;margin-bottom:4px}
 <script>
 const ALL = [...PART1, ...PART2, ...PART3, ...PART4, ...PART_HARD]; // 420 питань
 ALL.forEach((q,i)=>q.id=i);
-const TICKETS = 21, PER = 20, MAX_ERR = 2, TIME = 20*60; // як на іспиті: 20 питань, 20 хв, до 2 помилок
-const HARD = 20; // індекс білета 21
-const LS = 'pdd_a_ua_v1';
+const MAIN_TICKETS = 20, PER = 20, MAX_ERR = 2, TIME = 20*60; // як на іспиті: 20 питань, 20 хв, до 2 помилок
+const HARD = 20; // індекс білета 21 (тренувальний, поза загальним заліком)
+const LS = 'pdd_a_ua_v2';
+const TOPICS = ["Загальні терміни","Обов'язки водія, документи","Попереджувальні знаки","Знаки пріоритету і заборонні","Наказові та інформаційні знаки","Дорожня розмітка","Світлофори і регулювальник","Початок руху і маневрування","Розташування ТЗ на дорозі","Швидкість руху","Обгін","Зупинка і стоянка","Регульовані перехрестя","Нерегульовані перехрестя","Пішохідні переходи","Залізничні переїзди","Особливі умови руху","Мотоцикл, пасажири","Технічний стан ТЗ","ДТП, домедична допомога"];
 
-function load(){ try{return JSON.parse(localStorage.getItem(LS))||{results:{},mistakes:[]}}catch(e){return {results:{},mistakes:[]}} }
-function save(){ localStorage.setItem(LS, JSON.stringify(state)); }
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(LS));
+    if(s) return s;
+  }catch(e){}
+  // міграція зі старої версії сховища (v1), якщо є
+  try{
+    const old = JSON.parse(localStorage.getItem('pdd_a_ua_v1'));
+    if(old) return {results:old.results||{}, mistakes:old.mistakes||[], random:null};
+  }catch(e){}
+  return {results:{},mistakes:[],random:null};
+}
+function save(){ try{localStorage.setItem(LS, JSON.stringify(state));}catch(e){} }
 let state = load();
+if(!state.random) state.random = null;
+
+// нормалізація результату білета: підтримка старого формату {errors,passed} і нового {attempts,bestErrors,passedEver}
+function getRes(t){
+  const r = state.results[t];
+  if(!r) return null;
+  if(r.attempts!=null) return r;
+  return {attempts:1, bestErrors:r.errors, passedEver:r.passed, lastErrors:r.errors, lastPassed:r.passed, date:r.date};
+}
+function recordResult(t, errors, passed){
+  const prev = getRes(t);
+  const rec = {
+    attempts: (prev?prev.attempts:0)+1,
+    bestErrors: prev ? Math.min(prev.bestErrors, errors) : errors,
+    passedEver: (prev && prev.passedEver) || passed,
+    lastErrors: errors, lastPassed: passed, date: Date.now()
+  };
+  state.results[t] = rec; save();
+  return rec;
+}
 
 // білет t: по одному питанню з кожного з 20 тематичних блоків; білет 21 — складний
 function ticketQs(t){ if(t===HARD) return ALL.slice(400,420); const r=[]; for(let b=0;b<PER;b++) r.push(ALL[b*20+t]); return r; }
 function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]} return a; }
+
+// коротка версія пояснення (перше смислове речення) + повна
+function splitExpl(e){
+  if(!e) return {short:'', long:''};
+  if(e.length<=78) return {short:e, long:e};
+  let cut = e.slice(0,78);
+  const idx = cut.lastIndexOf(' ');
+  if(idx>30) cut = cut.slice(0,idx);
+  return {short:cut+'…', long:e};
+}
+
+function weakTopics(){
+  const counts = new Array(20).fill(0);
+  state.mistakes.forEach(id=>{ if(id<400) counts[Math.floor(id/20)]++; });
+  const max = Math.max(1, ...counts);
+  return counts.map((c,i)=>({i,c,name:TOPICS[i],pct:c/max*100})).filter(x=>x.c>0).sort((a,b)=>b.c-a.c).slice(0,5);
+}
 
 const app = document.getElementById('app');
 let quiz = null, timerInt = null;
@@ -81,44 +139,54 @@ function stopTimer(){ if(timerInt){clearInterval(timerInt); timerInt=null;} }
 
 function menu(){
   stopTimer(); quiz=null;
-  const passed = Object.values(state.results).filter(r=>r.passed).length;
-  let tbtns='';
-  for(let t=0;t<20;t++){
-    const r = state.results[t];
-    const cls = r ? (r.passed?'pass':'fail') : '';
-    const sub = r ? (r.passed?'&#10003; '+r.errors+' пом.':'&#10007; '+r.errors+' пом.') : '&mdash;';
+  let passed=0, tbtns='';
+  for(let t=0;t<MAIN_TICKETS;t++){
+    const r = getRes(t);
+    if(r&&r.passedEver) passed++;
+    const cls = r ? (r.passedEver?'pass':'fail') : '';
+    const attemptsTag = r&&r.attempts>1?` · ${r.attempts}x`:'';
+    const sub = r ? (r.passedEver?'&#10003; '+r.bestErrors+' пом.'+attemptsTag:'&#10007; '+r.lastErrors+' пом.'+attemptsTag) : '&mdash;';
     tbtns += `<button class="tbtn ${cls}" onclick="startTicket(${t})">${t+1}<small>${sub}</small></button>`;
   }
   const m = state.mistakes.length;
+  const hr = getRes(HARD);
+  const hrSt = hr ? (hr.passedEver?' &#10003; складено ('+hr.bestErrors+' пом.'+(hr.attempts>1?', '+hr.attempts+' спроби':'')+')':' &#10007; ще не складено ('+hr.lastErrors+' пом.)') : '';
+  const w = weakTopics();
+  const rs = state.random;
   app.innerHTML = `
   <h1>ПДР Україна 2026 &middot; Категорія А</h1>
-  <div class="sub">Тренажер теорії: 20 білетів &times; 20 питань + складний білет 21. Іспит складено, якщо не більше ${MAX_ERR} помилок. Час — 20 хв, як на реальному іспиті.</div>
+  <div class="sub">Тренажер теорії: 20 обов'язкових білетів &times; 20 питань. Іспит складено, якщо не більше ${MAX_ERR} помилок. Час — 20 хв, як на реальному іспиті.</div>
   <div class="card">
-    <div style="margin-bottom:10px">Складено білетів: <b style="color:${passed===TICKETS?'var(--green)':'var(--text)'}">${passed} / ${TICKETS}</b></div>
-    <div class="progress"><div style="width:${passed/TICKETS*100}%"></div></div>
+    <div style="margin-bottom:10px">Складено білетів: <b style="color:${passed===MAIN_TICKETS?'var(--green)':'var(--text)'}">${passed} / ${MAIN_TICKETS}</b></div>
+    <div class="progress"><div style="width:${passed/MAIN_TICKETS*100}%"></div></div>
     <div class="grid">${tbtns}</div>
-    ${(()=>{const hr=state.results[HARD];const st=hr?(hr.passed?' &#10003; складено ('+hr.errors+' пом.)':' &#10007; не складено ('+hr.errors+' пом.)'):'';
-    return `<button class="btn full hardbtn" style="margin-top:10px;margin-bottom:0" onclick="startTicket(HARD)">&#128293; Білет 21 — найскладніший${st}</button>`})()}
   </div>
+  <button class="btn full hardbtn" onclick="startTicket(HARD)">&#128293; Білет 21 — найскладніший<div class="hardnote">тренувальний, у залік 20 обов'язкових НЕ входить${hrSt}</div></button>
+  <button class="btn full randbtn" onclick="startRandom()">&#127922; Випадковий іспит &middot; 20 питань з усіх 420 упереміш${rs?` <span style="opacity:.85">(найкраще: ${rs.bestErrors} пом.)</span>`:''}</button>
+  ${w.length?`<div class="card"><div class="cardtitle">Найслабші теми (за помилками)</div>${w.map(x=>`<div class="topicrow"><span>${x.name}</span><div class="topicbar"><div style="width:${x.pct}%"></div></div><span style="color:var(--muted)">${x.c}</span></div>`).join('')}</div>`:''}
   ${m?`<button class="btn mist-btn full" onclick="startMistakes()">&#128257; Робота над помилками (${m})</button>`:'<div class="badge">Помилок для повторення немає &#128077;</div>'}
   <button class="btn sec full" onclick="startTicket(nextTicket(-1))">&#9654; Продовжити (наступний нескладений білет)</button>
   <div style="text-align:center"><button class="reset" onclick="resetAll()">Скинути весь прогрес</button></div>
-  <div class="hint">Клавіші: 1&ndash;3 — відповідь, Enter — далі. Прогрес зберігається в браузері.</div>`;
+  <div class="hint">Клавіші: 1&ndash;5 — вибір відповіді, Enter — підтвердити / далі. Прогрес зберігається в браузері.</div>`;
 }
 
 function nextTicket(cur){
-  for(let i=1;i<=TICKETS;i++){ const t=(cur+i)%TICKETS; if(!state.results[t]||!state.results[t].passed) return t; }
-  return (cur+1)%TICKETS;
+  for(let i=1;i<=MAIN_TICKETS;i++){ const t=(cur+i)%MAIN_TICKETS; const r=getRes(t); if(!r||!r.passedEver) return t; }
+  return (cur+1)%MAIN_TICKETS;
 }
 
 function startTicket(t){
-  quiz = {mode:'ticket', ticket:t, qs:ticketQs(t), i:0, errors:0, wrongIds:[], answered:false, left:TIME};
+  quiz = {mode:'ticket', ticket:t, qs:ticketQs(t), i:0, errors:0, wrongIds:[], answered:false, selected:null, left:TIME};
+  startTimer(); renderQ();
+}
+function startRandom(){
+  quiz = {mode:'random', qs:shuffle(ALL).slice(0,20), i:0, errors:0, wrongIds:[], answered:false, selected:null, left:TIME};
   startTimer(); renderQ();
 }
 function startMistakes(){
   if(!state.mistakes.length){menu();return;}
   const qs = shuffle(state.mistakes.map(id=>ALL[id]));
-  quiz = {mode:'mistakes', qs, i:0, errors:0, fixed:0, wrongIds:[], answered:false, left:null};
+  quiz = {mode:'mistakes', qs, i:0, errors:0, fixed:0, wrongIds:[], answered:false, selected:null, left:null};
   stopTimer(); renderQ();
 }
 function startTimer(){
@@ -134,41 +202,53 @@ function startTimer(){
 function fmt(s){ return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
 
 function renderQ(){
+  quiz.answered=false; quiz.selected=null;
   const q = quiz.qs[quiz.i];
   // перемішуємо варіанти відповідей
   const order = shuffle(q.a.map((_,idx)=>idx));
   quiz.order = order;
-  const title = quiz.mode==='ticket' ? `Білет ${quiz.ticket+1}` : 'Робота над помилками';
+  const title = quiz.mode==='ticket' ? `Білет ${quiz.ticket+1}` : quiz.mode==='random' ? 'Випадковий іспит' : 'Робота над помилками';
   app.innerHTML = `
   <div class="topbar">
     <span><b>${title}</b> &middot; ${quiz.i+1}/${quiz.qs.length}</span>
-    <span class="errs">Помилки: <b style="color:${quiz.errors>MAX_ERR?'var(--red)':'var(--text)'}">${quiz.errors}</b>${quiz.mode==='ticket'?' / '+MAX_ERR:''}</span>
+    <span class="errs">Помилки: <b style="color:${quiz.errors>MAX_ERR?'var(--red)':'var(--text)'}">${quiz.errors}</b>${quiz.mode!=='mistakes'?' / '+MAX_ERR:''}</span>
     ${quiz.left!==null?`<span class="timer" id="tm">${fmt(quiz.left)}</span>`:''}
   </div>
   <div class="progress"><div style="width:${quiz.i/quiz.qs.length*100}%"></div></div>
   <div class="card">
     ${q.img?`<div class="pic"><div class="picbox">${IMG(q.img)}</div></div>`:''}
     <div class="q">${q.q}</div>
-    ${order.map((ai,pos)=>`<button class="ans" id="a${pos}" onclick="answer(${pos})"><b>${pos+1}.</b> ${q.a[ai]}</button>`).join('')}
+    ${order.map((ai,pos)=>`<button class="ans" id="a${pos}" onclick="selectAnswer(${pos})"><b>${pos+1}.</b> ${q.a[ai]}</button>`).join('')}
     <div id="fb"></div>
   </div>
   <div style="text-align:center"><button class="reset" onclick="confirmExit()">Вийти в меню</button></div>`;
-  quiz.answered=false;
 }
 
-function answer(pos){
+function selectAnswer(pos){
   if(quiz.answered) return;
+  quiz.selected = pos;
+  quiz.order.forEach((ai,p)=>{
+    document.getElementById('a'+p).classList.toggle('selected', p===pos);
+  });
+  document.getElementById('fb').innerHTML = `<button class="btn full" id="cf" onclick="confirmAnswer()">Підтвердити відповідь</button>`;
+  document.getElementById('cf').focus();
+}
+
+function confirmAnswer(){
+  if(quiz.selected==null || quiz.answered) return;
   quiz.answered=true;
+  const pos = quiz.selected;
   const q = quiz.qs[quiz.i];
   const chosen = quiz.order[pos];
   const ok = chosen===q.c;
+  quiz.answeredOk = ok;
   quiz.order.forEach((ai,p)=>{
     const el=document.getElementById('a'+p);
     el.disabled=true;
+    el.classList.remove('selected');
     if(ai===q.c) el.classList.add('correct');
     else if(p===pos) el.classList.add('wrong');
   });
-  const fb=document.getElementById('fb');
   if(ok){
     if(quiz.mode==='mistakes'){
       state.mistakes = state.mistakes.filter(id=>id!==q.id);
@@ -179,9 +259,24 @@ function answer(pos){
     quiz.wrongIds.push(q.id);
     if(!state.mistakes.includes(q.id)){ state.mistakes.push(q.id); save(); }
   }
-  fb.innerHTML = `${q.e?`<div class="expl">${ok?'&#9989; Правильно.':'&#10060; Неправильно.'} ${q.e}</div>`:''}
+  const errB=document.querySelector('.errs b'); if(errB) errB.textContent=quiz.errors;
+  const {short,long} = splitExpl(q.e);
+  quiz.explShort=short; quiz.explLong=long; quiz.explOpen=false;
+  const fb=document.getElementById('fb');
+  fb.innerHTML = `${q.e?`<div class="expl" id="explBox">${explLine()}</div>`:''}
     <button class="btn full" id="nx" onclick="next()">${quiz.i+1<quiz.qs.length?'Далі &rarr;':'Результат'}</button>`;
   document.getElementById('nx').focus();
+}
+
+function explLine(){
+  const head = quiz.answeredOk ? '&#9989; Правильно.' : '&#10060; Неправильно.';
+  const body = quiz.explOpen ? quiz.explLong : quiz.explShort;
+  const toggle = quiz.explShort!==quiz.explLong ? ` <button class="linkbtn" onclick="toggleExpl()">${quiz.explOpen?'Згорнути':'Детальніше'}</button>` : '';
+  return `${head} ${body}${toggle}`;
+}
+function toggleExpl(){
+  quiz.explOpen = !quiz.explOpen;
+  document.getElementById('explBox').innerHTML = explLine();
 }
 
 function next(){
@@ -205,30 +300,50 @@ function finish(timeout){
     </div>`;
     return;
   }
-  const t = quiz.ticket;
   const passed = !timeout && quiz.errors<=MAX_ERR;
-  const answeredAll = quiz.i+1>=quiz.qs.length && quiz.answered;
-  state.results[t] = {errors:quiz.errors, passed, date:Date.now()};
-  save();
   const m = state.mistakes.length;
+
+  if(quiz.mode==='random'){
+    const prev = state.random;
+    state.random = {attempts:(prev?prev.attempts:0)+1, bestErrors:prev?Math.min(prev.bestErrors,quiz.errors):quiz.errors, passedEver:(prev&&prev.passedEver)||passed};
+    save();
+    app.innerHTML = `
+    <div class="card" style="text-align:center">
+      <div class="result-big ${passed?'ok':'no'}">${passed?'СКЛАДЕНО &#9989;':'НЕ СКЛАДЕНО &#10060;'}</div>
+      <div class="stat">
+        Випадковий іспит &middot; Помилок: <b>${quiz.errors}</b> з ${quiz.qs.length}${timeout?'<br><b style="color:var(--red)">Час вичерпано!</b>':''}
+        <br>Найкращий результат: <b>${state.random.bestErrors}</b> пом. за ${state.random.attempts} спроб(и)
+      </div>
+      ${m?`<button class="btn mist-btn full" onclick="startMistakes()">&#128257; Робота над помилками (${m})</button>`:''}
+      <button class="btn full randbtn" onclick="startRandom()">&#127922; Ще один випадковий іспит</button>
+      <button class="btn sec full" onclick="menu()">У меню</button>
+    </div>`;
+    return;
+  }
+
+  const t = quiz.ticket;
+  const rec = recordResult(t, quiz.errors, passed);
+  const isHard = t===HARD;
   app.innerHTML = `
   <div class="card" style="text-align:center">
     <div class="result-big ${passed?'ok':'no'}">${passed?'СКЛАДЕНО &#9989;':'НЕ СКЛАДЕНО &#10060;'}</div>
     <div class="stat">
-      Білет ${t+1} &middot; Помилок: <b>${quiz.errors}</b> з ${quiz.qs.length}${timeout?'<br><b style="color:var(--red)">Час вичерпано!</b>':''}
+      ${isHard?'Білет 21 (тренувальний)':'Білет '+(t+1)} &middot; Помилок: <b>${quiz.errors}</b> з ${quiz.qs.length}${timeout?'<br><b style="color:var(--red)">Час вичерпано!</b>':''}
       ${passed?'<br>На реальному іспиті це — прохідний результат.':'<br>Допускається не більше '+MAX_ERR+' помилок. Розберіть помилки — і далі!'}
+      ${rec.attempts>1?`<br>Спроб: <b>${rec.attempts}</b> &middot; найкращий результат: <b>${rec.bestErrors}</b> пом.`:''}
+      ${isHard&&!passed?'<br><span style="color:var(--muted)">Це не заважає складати основні 20 білетів — повертайтеся до нього пізніше.</span>':''}
     </div>
     ${!passed&&m?`<button class="btn mist-btn full" onclick="startMistakes()">&#128257; Робота над помилками (${m})</button>`:''}
     ${passed&&m?`<button class="btn warn full" onclick="startMistakes()">&#128257; Робота над помилками (${m})</button>`:''}
-    <button class="btn full" onclick="startTicket(nextTicket(${t}))">&#9654; Наступний білет</button>
-    ${!passed?`<button class="btn sec full" onclick="startTicket(${t})">&#8635; Пройти білет ${t+1} ще раз</button>`:''}
+    ${isHard?`<button class="btn sec full" onclick="startTicket(HARD)">&#8635; Пройти білет 21 ще раз</button>`:`<button class="btn full" onclick="startTicket(nextTicket(${t}))">&#9654; Наступний білет</button>`}
+    ${!passed&&!isHard?`<button class="btn sec full" onclick="startTicket(${t})">&#8635; Пройти білет ${t+1} ще раз</button>`:''}
     <button class="btn sec full" onclick="menu()">У меню</button>
   </div>`;
 }
 
 function resetAll(){
   if(confirm('Точно скинути весь прогрес і список помилок?')){
-    state={results:{},mistakes:[]}; save(); menu();
+    state={results:{},mistakes:[],random:null}; save(); menu();
   }
 }
 
@@ -236,13 +351,14 @@ document.addEventListener('keydown',e=>{
   if(!quiz) return;
   if(e.key>='1'&&e.key<='5'&&!quiz.answered){
     const pos=+e.key-1;
-    if(document.getElementById('a'+pos)) answer(pos);
-  } else if(e.key==='Enter'&&quiz.answered){
-    const nx=document.getElementById('nx'); if(nx) next();
+    if(document.getElementById('a'+pos)) selectAnswer(pos);
+  } else if(e.key==='Enter'){
+    if(quiz.selected!=null && !quiz.answered){ confirmAnswer(); }
+    else if(quiz.answered){ const nx=document.getElementById('nx'); if(nx) next(); }
   }
 });
 
-if(ALL.length!==400) console.warn('Очікувалося 400 питань, знайдено '+ALL.length);
+if(ALL.length!==420) console.warn('Очікувалося 420 питань, знайдено '+ALL.length);
 menu();
 </script>
 </body>
